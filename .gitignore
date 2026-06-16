@@ -1,0 +1,32 @@
+# Rust
+/core/target/
+**/*.rs.bk
+*.pdb
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+/backend/.venv/
+*.egg-info/
+dist/
+build/
+*.so
+.pytest_cache/
+.ruff_cache/
+
+# Node / Electron
+node_modules/
+/frontend/dist/
+/frontend/out/
+/frontend/.vite/
+*.log
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+.codely/cache/
+
+# OS
+.DS_Store

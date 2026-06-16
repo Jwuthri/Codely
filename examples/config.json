@@ -1,0 +1,21 @@
+{
+  "_comment": "Copy to ./.codely/config.json or ~/.codely/config.json to add or override providers/models. kind is 'openai' (any OpenAI-compatible endpoint) or 'anthropic'.",
+  "providers": [
+    {
+      "name": "groq",
+      "kind": "openai",
+      "base_url": "https://api.groq.com/openai/v1",
+      "api_key_env": "GROQ_API_KEY",
+      "models": [
+        { "id": "llama-3.3-70b-versatile", "label": "Groq · Llama 3.3 70B", "context": 128000 }
+      ]
+    },
+    {
+      "name": "ollama",
+      "kind": "openai",
+      "models": [
+        { "id": "deepseek-coder-v2:16b", "label": "Ollama · DeepSeek-Coder-V2 16B", "context": 32768 }
+      ]
+    }
+  ]
+}

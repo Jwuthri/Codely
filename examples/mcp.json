@@ -1,0 +1,13 @@
+{
+  "_comment": "Copy to ./.codely/mcp.json or ~/.codely/mcp.json. Stdio MCP servers are started on backend launch; their tools appear to the agent as mcp__<server>__<tool> and require approval.",
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "."]
+    },
+    "git": {
+      "command": "uvx",
+      "args": ["mcp-server-git", "--repository", "."]
+    }
+  }
+}
