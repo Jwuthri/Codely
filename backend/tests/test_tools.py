@@ -38,3 +38,20 @@ async def test_run_bash(tmp_path):
     s = Session(id="s", cwd=str(tmp_path), model="m")
     out = await shell._run_bash({"command": "echo hello"}, s)
     assert "hello" in out and "exit 0" in out
+
+
+async def test_grep_tool(tmp_path):
+    s = Session(id="s", cwd=str(tmp_path), model="m")
+    (tmp_path / "x.py").write_text("def foo():\n    return 42\n")
+    out = await fs._grep({"pattern": "def foo"}, s)
+    assert "x.py:1:" in out
+    miss = await fs._grep({"pattern": "zzz_nomatch"}, s)
+    assert miss == "(no matches)"
+
+
+async def test_glob_tool(tmp_path):
+    s = Session(id="s", cwd=str(tmp_path), model="m")
+    (tmp_path / "a.py").write_text("")
+    (tmp_path / "b.md").write_text("")
+    out = await fs._glob({"pattern": "*.py"}, s)
+    assert "a.py" in out and "b.md" not in out

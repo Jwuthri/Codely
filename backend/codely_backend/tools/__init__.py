@@ -41,6 +41,6 @@ REGISTRY = ToolRegistry()
 REGISTRY.register_many([*fs.SPECS, *shell.SPECS, *agent_tool.SPECS])
 
 # Read-only tools a sub-agent is allowed to use.
-READONLY_TOOLS = {"read_file", "list_files"}
+READONLY_TOOLS = {"read_file", "list_files", "grep", "glob"}
 
 __all__ = ["ToolRegistry", "REGISTRY", "READONLY_TOOLS", "ToolSpec", "Tool"]

@@ -19,6 +19,8 @@ class ModelInfo:
     provider: str
     label: str
     context: int = 200_000
+    price_in: float = 0.0  # USD per million input tokens
+    price_out: float = 0.0  # USD per million output tokens
 
 
 @dataclass
@@ -48,9 +50,9 @@ def _default_providers() -> list[ProviderConfig]:
             base_url="https://api.anthropic.com",
             api_key_env="ANTHROPIC_API_KEY",
             models=[
-                ModelInfo("claude-opus-4-8", "anthropic", "Claude Opus 4.8", 200_000),
-                ModelInfo("claude-sonnet-4-6", "anthropic", "Claude Sonnet 4.6", 1_000_000),
-                ModelInfo("claude-haiku-4-5", "anthropic", "Claude Haiku 4.5", 200_000),
+                ModelInfo("claude-opus-4-8", "anthropic", "Claude Opus 4.8", 200_000, 5.0, 25.0),
+                ModelInfo("claude-sonnet-4-6", "anthropic", "Claude Sonnet 4.6", 1_000_000, 3.0, 15.0),
+                ModelInfo("claude-haiku-4-5", "anthropic", "Claude Haiku 4.5", 200_000, 1.0, 5.0),
             ],
         ),
         ProviderConfig(
@@ -59,8 +61,8 @@ def _default_providers() -> list[ProviderConfig]:
             base_url="https://api.openai.com/v1",
             api_key_env="OPENAI_API_KEY",
             models=[
-                ModelInfo("gpt-5.5", "openai", "OpenAI GPT-5.5", 400_000),
-                ModelInfo("gpt-4o", "openai", "OpenAI GPT-4o", 128_000),
+                ModelInfo("gpt-5.5", "openai", "OpenAI GPT-5.5", 400_000, 1.25, 10.0),
+                ModelInfo("gpt-4o", "openai", "OpenAI GPT-4o", 128_000, 2.5, 10.0),
             ],
         ),
         ProviderConfig(
@@ -79,7 +81,7 @@ def _default_providers() -> list[ProviderConfig]:
             kind="openai",
             base_url="https://api.deepseek.com/v1",
             api_key_env="DEEPSEEK_API_KEY",
-            models=[ModelInfo("deepseek-chat", "deepseek", "DeepSeek Chat", 128_000)],
+            models=[ModelInfo("deepseek-chat", "deepseek", "DeepSeek Chat", 128_000, 0.28, 0.42)],
         ),
         ProviderConfig(
             name="ollama",
@@ -101,7 +103,10 @@ def _merge_override(providers: list[ProviderConfig], data: dict) -> None:
     for pd in data.get("providers", []):
         name = pd["name"]
         models = [
-            ModelInfo(m["id"], name, m.get("label", m["id"]), m.get("context", 200_000))
+            ModelInfo(
+                m["id"], name, m.get("label", m["id"]), m.get("context", 200_000),
+                m.get("price_in", 0.0), m.get("price_out", 0.0),
+            )
             for m in pd.get("models", [])
         ]
         if name in by_name:
@@ -147,6 +152,8 @@ def available_models(providers: list[ProviderConfig]) -> list[dict]:
                     "label": m.label,
                     "context": m.context,
                     "available": p.available,
+                    "price_in": m.price_in,
+                    "price_out": m.price_out,
                 }
             )
     return out

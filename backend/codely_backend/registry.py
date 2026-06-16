@@ -28,6 +28,15 @@ class Registry:
                 return m["id"]
         return self.models()[0]["id"] if self.models() else None
 
+    def price(self, model_id: str) -> tuple[float, float]:
+        cfg = self._by_model.get(model_id)
+        if cfg is None:
+            return (0.0, 0.0)
+        for m in cfg.models:
+            if m.id == model_id:
+                return (m.price_in, m.price_out)
+        return (0.0, 0.0)
+
     def provider_for(self, model_id: str) -> Provider:
         cfg = self._by_model.get(model_id)
         if cfg is None:

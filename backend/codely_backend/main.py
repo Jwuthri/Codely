@@ -125,6 +125,12 @@ class Connection:
             "cwd": self.session.cwd,
             "title": self.session.title,
             "transcript": self.session.ui_transcript(),
+            "usage": {
+                "input_tokens": self.session.input_tokens,
+                "output_tokens": self.session.output_tokens,
+                "context_tokens": self.session.context_tokens(),
+                "cost_usd": self.session.cost_usd,
+            },
         }
 
     async def start_turn(self, text: str) -> None:

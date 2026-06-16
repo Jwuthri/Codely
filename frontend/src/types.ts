@@ -4,6 +4,15 @@ export interface ModelInfo {
   label: string;
   context: number;
   available: boolean;
+  price_in?: number;
+  price_out?: number;
+}
+
+export interface Usage {
+  input_tokens: number;
+  output_tokens: number;
+  context_tokens: number;
+  cost_usd: number;
 }
 
 export interface SessionMeta {
@@ -35,6 +44,7 @@ interface ReadyLike {
   cwd: string;
   title: string;
   transcript: UiItem[];
+  usage: Usage;
 }
 
 export type ServerEvent =
@@ -46,7 +56,7 @@ export type ServerEvent =
   | { type: "tool_start"; id: string; name: string; input: any }
   | { type: "tool_end"; id: string; name: string; ok: boolean; output: string }
   | { type: "permission_request"; id: string; tool: string; input: any; preview: Preview }
-  | { type: "usage"; input_tokens: number; output_tokens: number; context_tokens: number }
+  | { type: "usage"; input_tokens: number; output_tokens: number; context_tokens: number; cost_usd: number }
   | { type: "turn_done"; context_tokens: number }
   | { type: "model_changed"; model: string }
   | { type: "mode_changed"; mode: string }

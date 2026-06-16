@@ -72,12 +72,15 @@ async def run_turn(
                 elif isinstance(ev, Usage):
                     session.input_tokens += ev.input_tokens
                     session.output_tokens += ev.output_tokens
+                    pin, pout = model_registry.price(session.model)
+                    session.cost_usd += (ev.input_tokens * pin + ev.output_tokens * pout) / 1_000_000
                     await emit(
                         {
                             "type": "usage",
                             "input_tokens": session.input_tokens,
                             "output_tokens": session.output_tokens,
                             "context_tokens": session.context_tokens(),
+                            "cost_usd": session.cost_usd,
                         }
                     )
         except Exception as e:

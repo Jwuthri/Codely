@@ -16,6 +16,8 @@ import json
 import os
 from pathlib import Path
 
+import httpx
+
 from .tools.spec import ToolSpec
 
 PROTOCOL_VERSION = "2024-11-05"
@@ -117,6 +119,83 @@ class MCPStdioClient:
                 self.proc.kill()
 
 
+class MCPHttpClient:
+    """MCP over streamable HTTP (JSON-RPC POSTed to one endpoint; JSON or SSE reply)."""
+
+    def __init__(self, name: str, url: str, headers: dict | None = None) -> None:
+        self.name = name
+        self.url = url
+        self.headers = headers or {}
+        self.tools: list[dict] = []
+        self._id = 0
+        self._session_id: str | None = None
+        self._client = httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=15.0))
+
+    async def start(self, timeout: float = 20.0) -> None:
+        await self._rpc(
+            "initialize",
+            {"protocolVersion": PROTOCOL_VERSION, "capabilities": {}, "clientInfo": {"name": "codely", "version": "0.1.0"}},
+        )
+        await self._notify("notifications/initialized", {})
+        result = await self._rpc("tools/list", {})
+        self.tools = (result or {}).get("tools", [])
+
+    def _hdrs(self) -> dict:
+        h = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream", **self.headers}
+        if self._session_id:
+            h["Mcp-Session-Id"] = self._session_id
+        return h
+
+    async def _rpc(self, method: str, params: dict):
+        self._id += 1
+        payload = {"jsonrpc": "2.0", "id": self._id, "method": method, "params": params}
+        r = await self._client.post(self.url, json=payload, headers=self._hdrs())
+        r.raise_for_status()
+        if sid := r.headers.get("mcp-session-id"):
+            self._session_id = sid
+        if "text/event-stream" in r.headers.get("content-type", ""):
+            return self._parse_sse(r.text, self._id)
+        data = r.json()
+        if "error" in data:
+            raise RuntimeError(str(data["error"]))
+        return data.get("result")
+
+    async def _notify(self, method: str, params: dict) -> None:
+        try:
+            await self._client.post(
+                self.url, json={"jsonrpc": "2.0", "method": method, "params": params}, headers=self._hdrs()
+            )
+        except Exception:
+            pass
+
+    @staticmethod
+    def _parse_sse(text: str, want_id: int):
+        for line in text.splitlines():
+            line = line.strip()
+            if not line.startswith("data:"):
+                continue
+            try:
+                msg = json.loads(line[5:].strip())
+            except json.JSONDecodeError:
+                continue
+            if msg.get("id") == want_id:
+                if "error" in msg:
+                    raise RuntimeError(str(msg["error"]))
+                return msg.get("result")
+        return None
+
+    async def call_tool(self, tool_name: str, arguments: dict) -> str:
+        result = await self._rpc("tools/call", {"name": tool_name, "arguments": arguments})
+        parts = []
+        for block in (result or {}).get("content", []):
+            parts.append(block.get("text", "") if block.get("type") == "text" else json.dumps(block))
+        text = "\n".join(parts) or "(no output)"
+        return ("Error: " + text) if (result or {}).get("isError") else text
+
+    async def stop(self) -> None:
+        await self._client.aclose()
+
+
 def _load_config() -> dict:
     for path in (Path.cwd() / ".codely" / "mcp.json", Path.home() / ".codely" / "mcp.json"):
         if path.is_file():
@@ -145,20 +224,23 @@ class MCPManager:
     """Starts configured MCP servers and registers their tools."""
 
     def __init__(self) -> None:
-        self.clients: list[MCPStdioClient] = []
+        self.clients: list = []
 
     async def start_all(self, registry) -> list[str]:
         cfg = _load_config()
         registered: list[str] = []
         for name, spec in cfg.get("mcpServers", {}).items():
-            if "command" not in spec:
-                continue  # only stdio servers supported here
-            client = MCPStdioClient(
-                name=name,
-                command=spec["command"],
-                args=spec.get("args", []),
-                env=spec.get("env", {}),
-            )
+            if "url" in spec:  # remote HTTP transport
+                client = MCPHttpClient(name=name, url=spec["url"], headers=spec.get("headers", {}))
+            elif "command" in spec:  # local stdio transport
+                client = MCPStdioClient(
+                    name=name,
+                    command=spec["command"],
+                    args=spec.get("args", []),
+                    env=spec.get("env", {}),
+                )
+            else:
+                continue
             try:
                 await client.start()
             except Exception:

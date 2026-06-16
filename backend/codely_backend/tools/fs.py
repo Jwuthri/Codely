@@ -71,6 +71,51 @@ async def _list_files(args: dict, session) -> str:
     return listing + extra or "(empty)"
 
 
+async def _grep(args: dict, session) -> str:
+    root = str(_resolve(session, args.get("path", ".")))
+    pattern = args["pattern"]
+    if codely_core is not None:
+        try:
+            hits = codely_core.grep_files(root, pattern, 200)
+        except ValueError as e:
+            return f"Error: {e}"
+    else:
+        import re
+
+        try:
+            rx = re.compile(pattern)
+        except re.error as e:
+            return f"Error: bad regex: {e}"
+        hits = []
+        for rel in _walk(root):
+            try:
+                text = open(os.path.join(root, rel), encoding="utf-8").read()
+            except (OSError, UnicodeDecodeError):
+                continue
+            for i, line in enumerate(text.splitlines(), 1):
+                if rx.search(line):
+                    hits.append(f"{rel}:{i}:{line[:300]}")
+            if len(hits) >= 200:
+                break
+        hits = hits[:200]
+    return "\n".join(hits) if hits else "(no matches)"
+
+
+async def _glob(args: dict, session) -> str:
+    root = str(_resolve(session, args.get("path", ".")))
+    pattern = args["pattern"]
+    if codely_core is not None:
+        try:
+            files = codely_core.glob_files(root, pattern, 1000)
+        except ValueError as e:
+            return f"Error: {e}"
+    else:
+        import fnmatch
+
+        files = [rel for rel in _walk(root) if fnmatch.fnmatch(rel, pattern)]
+    return "\n".join(files) if files else "(no matches)"
+
+
 async def _write_file(args: dict, session) -> str:
     p = _resolve(session, args["path"])
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -131,6 +176,32 @@ SPECS = [
             "properties": {"path": {"type": "string", "description": "Directory (default repo root)."}},
         },
         handler=_list_files,
+    ),
+    ToolSpec(
+        name="grep",
+        description="Search file contents with a regular expression (gitignore-aware). Returns path:line:text matches.",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "pattern": {"type": "string", "description": "Regular expression."},
+                "path": {"type": "string", "description": "Directory to search (default repo root)."},
+            },
+            "required": ["pattern"],
+        },
+        handler=_grep,
+    ),
+    ToolSpec(
+        name="glob",
+        description="Find files whose path matches a glob (e.g. '**/*.py', 'src/**/test_*.ts').",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "pattern": {"type": "string", "description": "Glob pattern."},
+                "path": {"type": "string", "description": "Directory to search (default repo root)."},
+            },
+            "required": ["pattern"],
+        },
+        handler=_glob,
     ),
     ToolSpec(
         name="write_file",

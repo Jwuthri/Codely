@@ -62,6 +62,7 @@ class Session:
     messages: list[dict] = field(default_factory=list)
     input_tokens: int = 0
     output_tokens: int = 0
+    cost_usd: float = 0.0
     auto_approve: set[str] = field(default_factory=set)
     checkpoints: list[Checkpoint] = field(default_factory=list)
     _current: Checkpoint | None = field(default=None, repr=False, compare=False)
@@ -178,6 +179,7 @@ class Session:
             "messages": self.messages,
             "input_tokens": self.input_tokens,
             "output_tokens": self.output_tokens,
+            "cost_usd": self.cost_usd,
             "auto_approve": sorted(self.auto_approve),
             "checkpoints": [c.to_dict() for c in self.checkpoints],
         }
@@ -196,6 +198,7 @@ class Session:
             messages=d.get("messages", []),
             input_tokens=d.get("input_tokens", 0),
             output_tokens=d.get("output_tokens", 0),
+            cost_usd=d.get("cost_usd", 0.0),
             auto_approve=set(d.get("auto_approve", [])),
             checkpoints=[Checkpoint.from_dict(c) for c in d.get("checkpoints", [])],
         )

@@ -13,6 +13,8 @@ crate-type = ["cdylib"]
 pyo3 = { version = "0.22", features = ["extension-module", "abi3-py310"] }
 ignore = "0.4"
 similar = "2"
+regex = "1"
+globset = "0.4"
 
 [profile.release]
 opt-level = 3

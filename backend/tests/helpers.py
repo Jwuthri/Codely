@@ -28,6 +28,9 @@ class StubRegistry:
     def provider_for(self, model_id):
         return self.provider
 
+    def price(self, model_id):
+        return (3.0, 15.0)
+
     def default_model(self):
         return "stub-model"
 
