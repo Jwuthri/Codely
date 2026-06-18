@@ -26,6 +26,11 @@ class TextDelta:
 
 
 @dataclass
+class ThinkingDelta:
+    text: str
+
+
+@dataclass
 class ToolUse:
     id: str
     name: str

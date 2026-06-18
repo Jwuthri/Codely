@@ -8,7 +8,7 @@ from typing import Any, AsyncIterator
 
 import httpx
 
-from .base import Done, Provider, TextDelta, Tool, ToolUse, Usage
+from .base import Done, Provider, TextDelta, ThinkingDelta, Tool, ToolUse, Usage
 
 
 def _to_openai_messages(messages: list[dict], system: str | None) -> list[dict]:
@@ -23,10 +23,18 @@ def _to_openai_messages(messages: list[dict], system: str | None) -> list[dict]:
             continue
 
         if role == "user":
-            # Split into plain text and any tool_result blocks (→ role: tool).
+            # Split into plain text, images, and any tool_result blocks (→ role: tool).
             text_parts = [b["text"] for b in blocks if b["type"] == "text"]
+            images = [b for b in blocks if b["type"] == "image"]
             tool_results = [b for b in blocks if b["type"] == "tool_result"]
-            if text_parts:
+            if images:
+                content: list[dict] = []
+                if text_parts:
+                    content.append({"type": "text", "text": "\n".join(text_parts)})
+                for im in images:
+                    content.append({"type": "image_url", "image_url": {"url": f"data:{im['media_type']};base64,{im['data']}"}})
+                out.append({"role": "user", "content": content})
+            elif text_parts:
                 out.append({"role": "user", "content": "\n".join(text_parts)})
             for tr in tool_results:
                 out.append(
@@ -112,6 +120,8 @@ class OpenAICompatProvider(Provider):
 
                     for choice in chunk.get("choices", []):
                         delta = choice.get("delta", {})
+                        if (rt := delta.get("reasoning_content") or delta.get("reasoning")):
+                            yield ThinkingDelta(rt)
                         if (text := delta.get("content")):
                             yield TextDelta(text)
                         for tc in delta.get("tool_calls", []):

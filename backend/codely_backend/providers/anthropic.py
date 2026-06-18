@@ -12,9 +12,22 @@ from typing import Any, AsyncIterator
 
 import httpx
 
-from .base import Done, Provider, TextDelta, Tool, ToolUse, Usage
+from .base import Done, Provider, TextDelta, ThinkingDelta, Tool, ToolUse, Usage
 
 ANTHROPIC_VERSION = "2023-06-01"
+
+
+def _to_anthropic_messages(messages: list[dict]) -> list[dict]:
+    out = []
+    for m in messages:
+        blocks = []
+        for b in m["content"]:
+            if b.get("type") == "image":
+                blocks.append({"type": "image", "source": {"type": "base64", "media_type": b["media_type"], "data": b["data"]}})
+            else:
+                blocks.append(b)
+        out.append({"role": m["role"], "content": blocks})
+    return out
 
 
 def _to_anthropic_tools(tools: list[Tool] | None) -> list[dict] | None:
@@ -44,7 +57,7 @@ class AnthropicProvider(Provider):
             "model": model,
             "max_tokens": 8192,
             "stream": True,
-            "messages": messages,
+            "messages": _to_anthropic_messages(messages),
         }
         if system:
             payload["system"] = system
@@ -88,6 +101,8 @@ class AnthropicProvider(Provider):
                         delta = event.get("delta", {})
                         if delta.get("type") == "text_delta":
                             yield TextDelta(delta.get("text", ""))
+                        elif delta.get("type") == "thinking_delta":
+                            yield ThinkingDelta(delta.get("thinking", ""))
                         elif delta.get("type") == "input_json_delta":
                             slot = block_acc.get(event["index"])
                             if slot is not None:

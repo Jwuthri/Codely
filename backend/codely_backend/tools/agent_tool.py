@@ -9,21 +9,25 @@ from .spec import ToolSpec
 async def _spawn(args: dict, session) -> str:
     from ..agent import run_subagent  # lazy import to avoid a circular dependency
 
-    task = args["task"]
-    return await run_subagent(session, task)
+    # ponytail: tool_use id isn't threaded down; spawn_subagent calls are the parents.
+    parent = f"spawn:{args.get('agent', 'default')}"
+    return await run_subagent(session, args["task"], args.get("agent"), parent=parent)
 
 
 SPECS = [
     ToolSpec(
         name="spawn_subagent",
         description=(
-            "Delegate a focused, read-only research/analysis subtask to a nested agent "
-            "(it can read and list files and run safe read-only commands). Returns its findings "
-            "as text. Use for exploration that would otherwise bloat the main context."
+            "Delegate a focused subtask to a nested agent (runs on a fast/cheap model by default). "
+            "Pass 'agent' to use a custom agent defined in .codely/agents (its own model, prompt, and tools). "
+            "Returns the sub-agent's findings as text. Use for exploration that would otherwise bloat context."
         ),
         input_schema={
             "type": "object",
-            "properties": {"task": {"type": "string", "description": "The subtask to investigate."}},
+            "properties": {
+                "task": {"type": "string", "description": "The subtask to perform."},
+                "agent": {"type": "string", "description": "Optional name of a custom agent."},
+            },
             "required": ["task"],
         },
         handler=_spawn,

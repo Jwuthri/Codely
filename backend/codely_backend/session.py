@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 import uuid
 from dataclasses import dataclass, field
+from pathlib import Path
 
 try:
     import codely_core
@@ -34,6 +35,19 @@ def _estimate(text: str) -> int:
     return max(1, len(text) // 4)
 
 
+def project_memory(cwd: str) -> str:
+    """Project instructions. CODELY.md is preferred; CLAUDE.md/AGENTS.md kept for compat."""
+    # ponytail: re-reads on each turn; cache by mtime if it ever shows in a profile.
+    for name in ("CODELY.md", ".codely/CODELY.md", "CLAUDE.md", "AGENTS.md"):
+        p = Path(cwd) / name
+        if p.is_file():
+            try:
+                return p.read_text(encoding="utf-8", errors="replace")[:20_000]
+            except OSError:
+                pass
+    return ""
+
+
 @dataclass
 class Checkpoint:
     id: str
@@ -54,6 +68,8 @@ class Session:
     id: str
     cwd: str
     model: str
+    fast_model: str = ""  # "" = auto (cheapest in main provider)
+    budget_usd: float = 0.0  # 0 = no budget cap
     system: str = SYSTEM_PROMPT
     permission_mode: str = "default"
     title: str = ""
@@ -64,6 +80,7 @@ class Session:
     output_tokens: int = 0
     cost_usd: float = 0.0
     auto_approve: set[str] = field(default_factory=set)
+    tasks: list[dict] = field(default_factory=list)  # [{id, text, status}]
     checkpoints: list[Checkpoint] = field(default_factory=list)
     _current: Checkpoint | None = field(default=None, repr=False, compare=False)
 
@@ -80,8 +97,9 @@ class Session:
         if self._current is not None and abs_path not in self._current.backups:
             self._current.backups[abs_path] = original
 
-    def add_user_text(self, text: str) -> None:
-        self.messages.append({"role": "user", "content": [{"type": "text", "text": text}]})
+    def add_user_text(self, text: str, extra_blocks: list[dict] | None = None) -> None:
+        content = [{"type": "text", "text": text}, *(extra_blocks or [])]
+        self.messages.append({"role": "user", "content": content})
         self.updated_at = time.time()
 
     def add_assistant(self, blocks: list[dict]) -> None:
@@ -123,19 +141,51 @@ class Session:
 
     # --- views ------------------------------------------------------------
     def effective_system(self) -> str:
-        return self.system + (PLAN_ADDENDUM if self.permission_mode == "plan" else "")
+        system = self.system
+        if mem := project_memory(self.cwd):
+            system += f"\n\n# Project memory (CLAUDE.md)\n{mem}"
+        from .agents import load_agents
+        from .skills import load_skills
+
+        if skills := load_skills(self.cwd):
+            listing = "\n".join(f"- {s['name']}: {s['description']}" for s in skills)
+            system += f"\n\n# Skills (call use_skill to load full instructions when a task matches)\n{listing}"
+        if agents := load_agents(self.cwd):
+            listing = "\n".join(f"- {a['name']}: {a['description']}" for a in agents)
+            system += f"\n\n# Custom sub-agents (call via spawn_subagent with agent=<name>)\n{listing}"
+        if self.permission_mode == "plan":
+            system += PLAN_ADDENDUM
+        return system
 
     def context_tokens(self) -> int:
-        total = _estimate(self.system)
+        return sum(self.context_breakdown().values())
+
+    def context_breakdown(self, tools: list | None = None) -> dict[str, int]:
+        """Per-category token estimate of what's in the next request's context."""
+        from .agents import load_agents
+
+        parts: dict[str, int] = {"System prompt": _estimate(self.system)}
+        if mem := project_memory(self.cwd):
+            parts["Memory (CODELY.md)"] = _estimate(mem)
+        if agents := load_agents(self.cwd):
+            parts["Custom agents"] = _estimate("\n".join(f"- {a['name']}: {a['description']}" for a in agents))
+        if self.permission_mode == "plan":
+            parts["Plan mode"] = _estimate(PLAN_ADDENDUM)
+
+        msg = 0
         for m in self.messages:
             for b in m["content"]:
                 if b.get("type") == "text":
-                    total += _estimate(b["text"])
+                    msg += _estimate(b["text"])
                 elif b.get("type") == "tool_result":
-                    total += _estimate(str(b.get("content", "")))
+                    msg += _estimate(str(b.get("content", "")))
                 elif b.get("type") == "tool_use":
-                    total += _estimate(str(b.get("input", "")))
-        return total
+                    msg += _estimate(str(b.get("input", "")))
+        parts["Messages"] = msg
+
+        if tools:
+            parts["Tool schemas"] = sum(_estimate(t.name + t.description + str(t.input_schema)) for t in tools)
+        return parts
 
     def ui_transcript(self) -> list[dict]:
         """Rebuild the frontend transcript (used on resume/rewind)."""
@@ -147,12 +197,16 @@ class Session:
                         outputs[b["tool_use_id"]] = str(b.get("content", ""))
         items: list[dict] = []
         for m in self.messages:
+            if m["role"] == "user":
+                # Only the typed text; any appended @-file context blocks are hidden.
+                tb = next((b for b in m["content"] if b.get("type") == "text"), None)
+                if tb:
+                    items.append({"kind": "user", "text": tb["text"]})
+                continue
             for b in m["content"]:
-                if m["role"] == "user" and b.get("type") == "text":
-                    items.append({"kind": "user", "text": b["text"]})
-                elif m["role"] == "assistant" and b.get("type") == "text":
+                if b.get("type") == "text":
                     items.append({"kind": "assistant", "text": b["text"]})
-                elif m["role"] == "assistant" and b.get("type") == "tool_use":
+                elif b.get("type") == "tool_use":
                     items.append(
                         {
                             "kind": "tool",
@@ -171,6 +225,8 @@ class Session:
             "id": self.id,
             "cwd": self.cwd,
             "model": self.model,
+            "fast_model": self.fast_model,
+            "budget_usd": self.budget_usd,
             "system": self.system,
             "permission_mode": self.permission_mode,
             "title": self.title,
@@ -180,6 +236,7 @@ class Session:
             "input_tokens": self.input_tokens,
             "output_tokens": self.output_tokens,
             "cost_usd": self.cost_usd,
+            "tasks": self.tasks,
             "auto_approve": sorted(self.auto_approve),
             "checkpoints": [c.to_dict() for c in self.checkpoints],
         }
@@ -190,6 +247,8 @@ class Session:
             id=d["id"],
             cwd=d["cwd"],
             model=d["model"],
+            fast_model=d.get("fast_model", ""),
+            budget_usd=d.get("budget_usd", 0.0),
             system=d.get("system", SYSTEM_PROMPT),
             permission_mode=d.get("permission_mode", "default"),
             title=d.get("title", ""),
@@ -199,6 +258,7 @@ class Session:
             input_tokens=d.get("input_tokens", 0),
             output_tokens=d.get("output_tokens", 0),
             cost_usd=d.get("cost_usd", 0.0),
+            tasks=d.get("tasks", []),
             auto_approve=set(d.get("auto_approve", [])),
             checkpoints=[Checkpoint.from_dict(c) for c in d.get("checkpoints", [])],
         )

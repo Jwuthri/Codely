@@ -31,6 +31,12 @@ class StubRegistry:
     def price(self, model_id):
         return (3.0, 15.0)
 
+    def context(self, model_id):
+        return 200_000
+
+    def fast_default(self, model_id):
+        return "stub-model"
+
     def default_model(self):
         return "stub-model"
 

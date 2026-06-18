@@ -1,3 +1,3 @@
-from .base import Done, Provider, TextDelta, ToolUse, Usage
+from .base import Done, Provider, TextDelta, ThinkingDelta, ToolUse, Usage
 
-__all__ = ["Provider", "TextDelta", "ToolUse", "Usage", "Done"]
+__all__ = ["Provider", "TextDelta", "ThinkingDelta", "ToolUse", "Usage", "Done"]

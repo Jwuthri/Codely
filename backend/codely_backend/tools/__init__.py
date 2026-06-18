@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..providers.base import Tool
-from . import agent_tool, fs, shell
+from . import agent_tool, fs, shell, skill_tool, task_tool, web
 from .spec import ToolSpec
 
 
@@ -38,9 +38,9 @@ class ToolRegistry:
 
 
 REGISTRY = ToolRegistry()
-REGISTRY.register_many([*fs.SPECS, *shell.SPECS, *agent_tool.SPECS])
+REGISTRY.register_many([*fs.SPECS, *shell.SPECS, *agent_tool.SPECS, *web.SPECS, *skill_tool.SPECS, *task_tool.SPECS])
 
 # Read-only tools a sub-agent is allowed to use.
-READONLY_TOOLS = {"read_file", "list_files", "grep", "glob"}
+READONLY_TOOLS = {"read_file", "list_files", "grep", "glob", "web_fetch", "use_skill"}
 
 __all__ = ["ToolRegistry", "REGISTRY", "READONLY_TOOLS", "ToolSpec", "Tool"]
