@@ -29,10 +29,16 @@ export type Preview =
   | { kind: "command"; command: string }
   | Record<string, never>;
 
+export interface CustomCommand { name: string; body: string; desc: string; }
+
+export interface Task { id: number; text: string; status: "pending" | "in_progress" | "done"; }
+
 export type UiItem =
   | { kind: "user"; text: string; checkpoint?: string }
   | { kind: "assistant"; text: string }
+  | { kind: "thinking"; text: string }
   | { kind: "tool"; id: string; name: string; input: any; status: "running" | "ok" | "err"; output?: string }
+  | { kind: "note"; text: string }
   | { kind: "error"; text: string };
 
 interface ReadyLike {
@@ -45,6 +51,13 @@ interface ReadyLike {
   title: string;
   transcript: UiItem[];
   usage: Usage;
+  commands: CustomCommand[];
+  agents: string[];
+  skills: { name: string; desc: string }[];
+  fast_model: string;
+  fast_auto: boolean;
+  budget_usd: number;
+  tasks: Task[];
 }
 
 export type ServerEvent =
@@ -52,6 +65,10 @@ export type ServerEvent =
   | ({ type: "resumed" } & ReadyLike)
   | ({ type: "rewound" } & ReadyLike)
   | { type: "assistant_delta"; text: string }
+  | { type: "thinking_delta"; text: string }
+  | { type: "tasks"; tasks: Task[] }
+  | { type: "compare_delta"; slot: number; text: string }
+  | { type: "compare_done"; slot: number }
   | { type: "checkpoint"; id: string; label: string }
   | { type: "tool_start"; id: string; name: string; input: any }
   | { type: "tool_end"; id: string; name: string; ok: boolean; output: string }
@@ -61,5 +78,12 @@ export type ServerEvent =
   | { type: "model_changed"; model: string }
   | { type: "mode_changed"; mode: string }
   | { type: "cwd_changed"; cwd: string }
+  | { type: "context_breakdown"; parts: Record<string, number> }
+  | { type: "compacting" }
+  | { type: "compacted"; context_tokens: number }
+  | { type: "fast_model_changed"; model: string; auto: boolean }
+  | { type: "budget_changed"; budget_usd: number }
+  | { type: "budget_exceeded"; cost_usd: number; budget_usd: number }
+  | { type: "note"; text: string }
   | { type: "interrupted" }
   | { type: "error"; message: string };
